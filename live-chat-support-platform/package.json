@@ -1,0 +1,19 @@
+{
+  "name": "live-chat-support-platform",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "install:all": "npm ci --prefix server && npm ci --prefix client",
+    "dev": "concurrently \"npm run dev --prefix server\" \"npm run dev --prefix client\"",
+    "build": "npm run build --prefix client",
+    "start": "npm run start --prefix server",
+    "test": "node --test --test-concurrency=1",
+    "reset:db": "node -e \"for (const f of ['server/data/chat.db','server/data/chat.db-wal','server/data/chat.db-shm']) require('fs').rmSync(f, { force: true }); console.log('chat.db removed; the server recreates an empty database on start')\""
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
