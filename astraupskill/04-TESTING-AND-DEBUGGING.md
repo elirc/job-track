@@ -4,33 +4,17 @@
 
 ## This project's test harness
 
-`test/applications.test.js` sets `JOB_TRACK_DATA_DIR` to a fresh temporary directory and `JWT_SECRET` to a throwaway value before requiring `server/src/server`, because the database module opens its file at load time. `before()` registers one user and keeps the JWT in `token`; the `api()` helper adds `Authorization: Bearer <token>` when a token is passed, which is how the third test can act as a second user. Each test reads the row back with a `GET` after the `PATCH`, so what is asserted is stored state, not the response alone. Run `npm test` from the project root (`node --test ../test/*.test.js` inside `server/`).
+`test/applications.test.js` sets `JOB_TRACK_DATA_DIR` to a fresh temporary directory and `JWT_SECRET` to a throwaway value before requiring `server/src/server`, because the database module opens its file at load time. `before()` registers one user and keeps the JWT in the module-level `token`; the `api()` helper (lines 33-43) adds `Authorization: Bearer <token>` whenever that variable is set, so the third test swaps the variable to act as a second user and then restores it. Not every assertion reads stored state: test 1 and test 4 assert on the `PUT` response body (which is a fresh `SELECT`, `server/src/routes/applications.js:204-206`), while test 2 and test 4 also confirm with a follow-up `GET` after a rejected write. Run `npm test` from the project root (`node --test ../test/*.test.js` inside `server/`).
 
 ## Run the checks
 
-Work in this job track folder, using only its root client and server packages. Other projects nested nearby are independent.
+Setup and run commands are in the [course README](README.md#start-the-project). The suite needs installed server dependencies (`better-sqlite3`, `express`, `zod`); without them it fails at the first `require`, before any assertion runs. No PostgreSQL service or external account is required.
 
-```powershell
-npm install
-npm run install:all
-$env:JWT_SECRET = 'replace-with-a-long-local-learning-secret'
-npm run dev
-```
+Some pieces need no installation at all, and they are useful for narrowing a failure:
 
-The Express API uses SQLite and the React client uses Vite. JWT_SECRET must be set for the API to start. JOB_TRACK_DATA_DIR optionally selects another data directory. Open the local URL printed by Vite.
+- `server/src/constants.js` and `server/src/utils.js` import nothing. **Check:** `node -e "const {ALLOWED_TRANSITIONS:t}=require('./server/src/constants');console.log(t.applied, t.offer)"` from the repo root prints `[ 'interview', 'rejected' ] []`.
+- `parseOrRespond` can be driven with a fake schema and a fake `res`. **Check:** `node -e "const {parseOrRespond}=require('./server/src/utils');const res={status(c){this.code=c;return this},json(b){this.body=b}};console.log(parseOrRespond({safeParse:()=>({success:false,error:{issues:[{path:['salary_max'],message:'too small'}]}})},{},res),res.code,JSON.stringify(res.body))"` prints `null 400 {"message":"Validation failed","errors":[{"path":"salary_max","message":"too small"}]}`. That `null` return is why every route writes `if (!data) return;` right after the call.
 
-```powershell
-npm test
-npm run build
-```
-
-The test suite creates a temporary database directory and synthetic JWT secret, registers synthetic users, and calls the real API on a random loopback port. It closes SQLite and removes only that temporary directory. The native better-sqlite3 dependency must match the Node version used to run the server; npm install normally handles that binding.
-
-```text
-npm test
-npm run build
-```
-SQLite stores applications with a user_id ownership predicate. Read server/src/db.js and test/applications.test.js to see the test data-directory override. The root npm test delegates to the server script. No PostgreSQL service or external account is required.
 ## What the test suite proves
 
 Read [test/applications.test.js](../test/applications.test.js). The suite targets **null versus omission, calendar validation and repeat-safe commands** and uses the worked fixture:
@@ -39,7 +23,9 @@ Create an application with blank salary fields: both are null. PUT notes and nex
 
 The expectation should not be copied from the function being tested. Hand-calculate counts, amounts, identities or elapsed time first. Otherwise the same mistake can appear in both implementation and expected result. Tests that exercise only a mocked dependency prove a narrower contract than tests against the real dependency; read the helper to understand which kind you are running.
 
-This project runs its real Express app through HTTP with temporary SQLite storage. Browser checks exercise the built client separately. Read the project verification page for the exact observed checks and limits.
+This project runs its real Express app through HTTP with temporary SQLite storage. Nothing in the repository tests the React client, so the form gap described in [chapter 2](02-CONCEPTS.md#where-the-contract-stops) passes every test. The browser check listed in the verification page was a one-off run, not a repeatable script in this repo.
+
+Also untested: `/api/auth/login`, `/api/auth/me`, `/api/dashboard/stats`, and the list query's search, status filter and pagination (`server/src/routes/applications.js:16-71`). **Check:** `grep -c "dashboard\|/login\|search=" test/applications.test.js` prints `0`.
 
 ## Debugging workflow
 

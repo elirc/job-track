@@ -2,6 +2,14 @@
 
 These exercises are proposed extensions. Attempt a small design and test first, then consult [the solution reasoning](06-SOLUTIONS-AND-REVIEW.md). Keep a review note for each exercise describing the user-visible behavior, the invariant, the evidence, and the remaining limitation.
 
+## Warm-up: confirm the gaps before designing fixes
+
+These need no install. Run them from `live-chat-support-platform/`.
+
+- **Goal:** count the surface you are about to protect. **Check:** `grep -cE "^(router|app)\.(get|post)\(" server/src/routes/api.js server/src/server.js` prints `api.js:7` and `server.js:1` (seven API routes plus health), and `grep -c "onValidated('" server/src/socket.js` prints `5` (the client-to-server events).
+- **Goal:** find where room access is decided for sockets (input for exercise 6). **Check:** `grep -n "if (!getRoom" server/src/socket.js` prints line `90`: existence is the only condition on `join_room`.
+- **Goal:** find every latest-message query that lacks the tie-break (input for exercises 2 and 5). **Check:** `grep -n "ORDER BY m.created_at DESC" server/src/routes/api.js server/src/lib/chatService.js` shows `chatService.js:53`, `99` and `114` ending in `m.rowid DESC`, while `api.js:131`, `138`, `179` and `197` do not.
+
 ## 1. Extend the presence scenario
 
 Add a test with two users, three tabs, and two rooms. One user has two tabs in the first room and one tab also joins the second room. Close connections in different orders.

@@ -28,3 +28,7 @@ The processor remains a simulation and no real email was sent. Stable dispatch I
 The new outbox table is created additively at startup. The delivery does not backfill old missing tracking rows, recover campaigns previously deleted by the old failure path, or migrate arbitrary historical data. API and worker must use the same database file. Authentication, tenant isolation, and protected Bull Board access remain proposed product work.
 
 Only reviewed source, tests, environment examples, and documentation are delivered. Installed dependencies, generated assets, test databases, temporary logs, and verification caches remain outside the original project's change manifest.
+
+## Re-check, 2026-10-06
+
+Verified 2026-10-06 by reading the source (no install, Redis, or build in this pass): the suite still has 19 tests (`grep -c "^test(" server/test/*.cjs` gives 4 + 14 + 1). Two details the record above does not state: the `queueCalls` assertion in `server/test/campaigns.test.cjs:35` can no longer fail, because `createCampaignRouter` takes no queue (`server/src/routes/campaigns.js:6`); and the compose Redis runs without persistence (`docker-compose.yml:6`), so the "Redis loss" limit above applies to every Redis restart in local runs.

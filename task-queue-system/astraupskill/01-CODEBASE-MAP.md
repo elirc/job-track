@@ -1,6 +1,6 @@
 # Map the processes and the durable records
 
-Start with [server.js](../server/src/server.js) and [emailWorker.js](../server/src/workers/emailWorker.js). They run in separate processes. Each process imports its own SQLite connection and Redis client. The connections can share one database file and one broker, but they do not share JavaScript objects or module caches across processes.
+Start with [server.js](../server/src/server.js) and [emailWorker.js](../server/src/workers/emailWorker.js). They run in separate processes. Each process imports its own SQLite connection and Redis client. The connections can share one database file and one broker, but they do not share JavaScript objects or module caches across processes. Both processes also start an outbox dispatcher (`server/src/server.js:18`, `server/src/workers/emailWorker.js:9`). The `running` guard in `server/src/lib/outbox.js:20` is a per-process variable, so the two loops can add the same row at once; only the stable `jobId` stops that from becoming two BullMQ jobs.
 
 ## Follow a campaign through the files
 

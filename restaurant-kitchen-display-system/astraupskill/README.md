@@ -6,15 +6,7 @@ Your learning goal is to explain and protect those relationships. By the end, yo
 
 ## Prerequisites
 
-SQL aggregates (`COUNT`, `GROUP BY` for the board summary), React effect cleanup (the socket subscription), and Zod basics (`safeParse`, `issues`). Node 22 (`.nvmrc`).
-Non-Windows shells (macOS, Linux, WSL): the same commands without the `.cmd` suffix:
-
-```bash
-npm ci
-npm run install:all
-npm test
-npm run build
-```
+SQL conditional aggregates (`COUNT(*)` and `SUM(CASE ...)` in `recomputeOrder`, `server/src/lib/kdsService.js:12-51`), React effect cleanup (the socket subscription), and Zod basics (`safeParse`, `issues`). Node 22 (`.nvmrc`).
 
 ## Start here
 
@@ -40,6 +32,8 @@ npm.cmd test
 npm.cmd run build
 npm.cmd run dev
 ```
+
+On macOS, Linux, or WSL, run the same commands without the `.cmd` suffix (`npm ci`, `npm run install:all`, `npm test`, `npm run build`, `npm run dev`).
 
 The root install supplies the process runner. `install:all` now uses `npm ci` for both server and client, so it reproduces their lockfiles. The API defaults to port 4300. The client dev server runs on port 5177 (`client/package.json`: `vite --port 5177`), so the browser URL is `http://localhost:5177`, which is also the API's default allowed origin. The web HTTP and socket clients have separate base-URL settings, so keep both consistent if you change ports.
 

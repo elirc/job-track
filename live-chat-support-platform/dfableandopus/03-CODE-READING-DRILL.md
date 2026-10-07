@@ -59,7 +59,7 @@ Why is the `AND room_id = ?` on the target lookup not redundant, why the `rowid`
 <details>
 <summary>Answer</summary>
 
-The room filter is authorization, not a lookup convenience. Without it a caller who joined room A could pass a message id from room B, and the range query would then run against room A using a timestamp from a conversation they cannot see. The handler already checked that the connection joined `payload.roomId` through `joinedState` (`server/src/socket.js:130`), so scoping the lookup keeps those two facts consistent. A missing target becomes "Message not found in this room" rather than an empty mark (line 145).
+The room filter is authorization, not a lookup convenience. Without it a caller who joined room A could pass a message id from room B, and the range query would then run against room A using a timestamp from a conversation this connection has not joined. (Joining is not access control here: `join_room` only checks that the room exists, `server/src/socket.js:90`.) The handler already checked that the connection joined `payload.roomId` through `joinedState` (`server/src/socket.js:130`), so scoping the lookup keeps those two facts consistent. A missing target becomes "Message not found in this room" rather than an empty mark (line 145).
 
 The `rowid` clause makes the boundary total. `created_at` is an ISO string, so three messages can share a millisecond, and `<=` on the timestamp alone marks all three when the user has read two. `rowid` is monotonic in insertion order, so `created_at < t OR (created_at = t AND rowid <= r)` is exact. The history queries use the same tie-break in their ordering (`server/src/lib/chatService.js:99`).
 
@@ -89,7 +89,7 @@ This is **not** the code in the repository. One thing has been changed in `saveM
 
 `markRead.run(messageId, state.userId, now)` is missing. In the real code it sits between the room update and the select (`server/src/socket.js:63`): the sender's own message is marked read at send time.
 
-Nothing breaks visibly at first, because both read models already exclude the sender. The per-message `read_count` counts receipts where `rr.user_id != m.sender_id`, and the unread count in `getRoomsForUser` filters `m.sender_id != ?` (`server/src/lib/chatService.js:58-64`). What breaks is the receipts table's completeness. A later `mark_read` by the sender will insert those rows anyway, at a different `read_at`, so the audit becomes "the sender read their own message four minutes after sending it". Any future feature that asks "who has seen this" from the receipts table alone gets a wrong answer for the author, and the `ON CONFLICT(message_id, user_id) DO UPDATE` on `server/src/socket.js:13-14` means the late write silently overwrites rather than failing loudly.
+Nothing breaks visibly at first, because both read models already exclude the sender. The per-message `read_count` counts receipts where `rr.user_id != m.sender_id`, and the unread count in `getRoomsForUser` filters `m.sender_id != ?` (`server/src/lib/chatService.js:58-69`). What breaks is the receipts table's completeness: until the sender's client next emits `mark_read`, the author has no receipt for their own message, so any feature that asks "who has seen this" from the receipts table alone gets the author wrong. Do not over-claim the audit angle: even in the real code, `read_at` is not a first-read time, because the upsert is `DO UPDATE SET read_at = excluded.read_at` (`server/src/socket.js:13-14`) and every `mark_read` re-marks the room from its first message (`server/src/socket.js:138-142`), overwriting earlier timestamps.
 
 The test to reach for is "successful message broadcasts the committed identity and persists sender and reader receipts" (`test/socket.test.cjs:157`), which asserts both receipts exist.
 </details>
@@ -121,7 +121,7 @@ The agent sees nothing in realtime, and the presence count is wrong on both side
 
 Presence is worse because it is silently plausible. `onlineByRoom` is a plain `Map` in module scope (`server/src/socket.js:8`), so each process counts only its own connections, and `GET /api/rooms` reports whichever process served the request through `getOnlineCount` (`server/src/routes/api.js:57-62`). The room shows one online user on each server and never two. `astraupskill/VERIFICATION.md` names cross-process presence as outside what the tests establish.
 
-The database writes are fine, which is the point worth making: SQLite with WAL (`server/src/db/database.js:12`) handles two writers, and the read-through transaction (`server/src/socket.js:134`) is exactly the code that keeps it correct when they interleave.
+The database writes stay consistent, which is the point worth making: SQLite with WAL (`server/src/db/database.js:12`) lets both processes read concurrently and serializes their writes, and the read-through transaction (`server/src/socket.js:134`) is the code that matters when they interleave. Because `db.transaction` opens a deferred `BEGIN`, a commit from the other process between the range read and the first receipt write makes that write fail (`SQLITE_BUSY_SNAPSHOT`) rather than under-mark; the client gets "Unable to complete chat operation" (`server/src/socket.js:82-84`). `.immediate()` on the transaction would take the write lock up front and wait instead.
 </details>
 
 ## Drill 6: review this diff

@@ -18,14 +18,14 @@ Provide a realistic async-processing app (bulk email sender) with:
 ## 2.1 Runtime components
 - API server (`server/src/server.js`)
   - accepts campaign requests
-  - writes metadata to SQLite
-  - enqueues jobs in Redis via BullMQ
+  - commits campaign, tracking rows and outbox intent to SQLite (no Redis call in the request path)
+  - runs an outbox dispatcher loop that adds pending intents to Redis (`server/src/server.js:17-18`)
   - exposes dashboard APIs and Bull Board
 - Worker (`server/src/worker.js`, `server/src/workers/emailWorker.js`)
-  - consumes queue jobs
-  - executes processing logic
-  - updates job status in SQLite
-  - moves terminal failures into dead-letter queue/table
+  - consumes `email-jobs` (the only BullMQ `Worker`, `emailWorker.js:11`)
+  - runs a second outbox dispatcher (`emailWorker.js:9`)
+  - updates job status in SQLite via `server/src/workers/jobProjection.js`
+  - records terminal failures in `dead_letters` plus a dead-letter outbox intent; nothing consumes `dead-letter-jobs`, it is an inspection queue for Bull Board
 - Redis
   - stores queue internals and scheduling state
 - SQLite
@@ -64,14 +64,12 @@ Queues (`server/src/queues/index.js`):
 - `email-jobs`
 - `dead-letter-jobs`
 
-Default options on email queue:
+Default options on email queue (`server/src/queues/index.js:12-26`):
 - `attempts: 4`
-- exponential backoff
-- retention policies for completed/failed jobs
+- exponential backoff (2000 ms)
+- retention: completed jobs 1 h / 5000, failed jobs 24 h / 5000
 
-Why defaults at queue level:
-- keeps behavior consistent
-- endpoint handlers can override only when needed
+These defaults apply only to jobs added without their own options. Every job in this app is added by the outbox dispatcher with the options persisted by `stageQueueJob` (`server/src/lib/outbox.js:5-9`): per-campaign `attempts`/`backoff` and `removeOnComplete: false, removeOnFail: false`. Per-job options win, so the queue-level retention never runs and Redis keeps every completed and failed job until a cleanup policy is added (see `astraupskill/05-PRACTICE.md` task 7).
 
 ## 5. Campaign Creation Flow
 
@@ -88,7 +86,7 @@ A queue failure preserves intent instead of deleting the campaign. If the queue 
 
 ## 6. Worker + Retry + DLQ Flow
 
-File: `server/src/workers/emailWorker.js`
+Files: `server/src/workers/emailWorker.js` (event wiring, lines 25-27) and `server/src/workers/jobProjection.js` (status writes, lines 9-35)
 
 Worker event handling:
 - `active` -> mark `campaign_jobs.status = active`
@@ -103,7 +101,7 @@ Important BullMQ nuance:
 
 ## 7. Dead Letter Requeue
 
-File: `server/src/routes/dashboard.js`
+Files: `server/src/routes/dashboard.js:134-144` (HTTP) and `requeueDeadLetter` in `server/src/lib/campaignCommands.js:37-50` (transaction)
 
 Endpoint: `POST /api/dashboard/dead-letters/:id/requeue`
 
@@ -187,6 +185,8 @@ Campaign with 3 recipients:
   - dashboard DB reads still work
   - accepted work remains pending and dispatch retries after readiness returns
   - queue-native status is explicitly unavailable while local counts remain visible
+- The bundled Redis runs with persistence off (`docker-compose.yml:6`: `--save "" --appendonly no`). If it restarts after a job was dispatched but before the worker finished, the job is gone from Redis, yet its outbox row already has `dispatched_at` set and is never selected again (`server/src/lib/outbox.js:26`). The tracking row stays `queued` forever. The outbox protects the SQLite-to-Redis hop, not Redis data loss; recovering this needs reconciliation (`astraupskill/05-PRACTICE.md` task 4).
+- API and worker each run a dispatcher, and the `running` guard (`server/src/lib/outbox.js:20`) is per process. Both can add the same row at the same time; only the stable `jobId` keeps that to one BullMQ job.
 
 ## 13. Common Mistakes to Avoid
 
@@ -204,6 +204,10 @@ Backend:
 - `server/src/routes/dashboard.js`
 - `server/src/workers/emailWorker.js`
 - `server/src/workers/emailProcessor.js`
+- `server/src/workers/jobProjection.js`
+- `server/src/lib/campaignCommands.js`
+- `server/src/lib/outbox.js`
+- `server/src/lib/validation.js`
 - `server/src/db/database.js`
 
 Frontend:

@@ -43,9 +43,9 @@ Run the suite from the repository root:
 npm test
 ```
 
-which is `node --test --test-concurrency=1`. The concurrency flag matters: the suite shares one in-memory database set by `process.env.CHAT_DB_PATH = ':memory:'` before the database module loads (`test/socket.test.cjs:12`). You will need `npm ci --prefix server && npm ci --prefix client` first, because the tests resolve `socket.io` and `socket.io-client` out of those two package trees (`test/socket.test.cjs:8-11`).
+which is `node --test --test-concurrency=1`. The flag runs test files one at a time; with a single file it changes nothing today. What matters is that the tests inside `test/socket.test.cjs` run in sequence and share one in-memory database, set by `process.env.CHAT_DB_PATH = ':memory:'` before the database module loads (`test/socket.test.cjs:12`) and wiped in `beforeEach` (`test/socket.test.cjs:60-65`). You will need `npm ci --prefix server && npm ci --prefix client` first, because the tests resolve `socket.io` and `socket.io-client` out of those two package trees (`test/socket.test.cjs:8-11`).
 
-Add your cases to `test/socket.test.cjs` using its existing helpers, especially `next(socket, names, action)` (line 19), which waits for named events with a 10 second failure timeout. Do not add sleeps; the suite deliberately has none.
+Add your cases to `test/socket.test.cjs` using its existing helpers, especially `next(socket, names, action)` (lines 20-31), which waits for named events with a 10 second failure timeout. Do not add sleeps; the suite deliberately has none.
 
 ## Grading rubric
 
@@ -61,7 +61,7 @@ Add your cases to `test/socket.test.cjs` using its existing helpers, especially 
 
 ## Reviewer's notes
 
-The first thing I look for is the constraint. A candidate who dedupes with a `Map` of recent keys has solved the demo and not the problem: the process restarts, the map empties, and the duplicate arrives. This codebase already treats the database as the authority on uniqueness, with `PRIMARY KEY (message_id, user_id)` on `read_receipts` (`server/src/db/database.js:57`) making receipts idempotent, and `ON CONFLICT ... DO UPDATE` on the receipt insert (`server/src/socket.js:13-14`) turning a repeat into a no-op rather than an error. Do the same thing.
+The first thing I look for is the constraint. A candidate who dedupes with a `Map` of recent keys has solved the demo and not the problem: the process restarts, the map empties, and the duplicate arrives. This codebase already treats the database as the authority on uniqueness, with `PRIMARY KEY (message_id, user_id)` on `read_receipts` (`server/src/db/database.js:57`) making receipts idempotent, and `ON CONFLICT ... DO UPDATE` on the receipt insert (`server/src/socket.js:13-14`) turning a repeat into an update of `read_at` rather than an error. Do the same thing.
 
 Second, the transaction boundary. Check-then-insert without a transaction is the bug this project already found in itself once, in the read-through handler, and the course documents it as the seventh defect. If your lookup and insert are two statements outside a `db.transaction`, two retries racing produce exactly the duplicate you were hired to prevent.
 

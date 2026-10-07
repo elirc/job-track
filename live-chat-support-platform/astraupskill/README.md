@@ -14,7 +14,7 @@ Do `restaurant-kitchen-display-system` (transactions, outbox) and `task-queue-sy
 | --- | --- |
 | [Codebase map](01-CODEBASE-MAP.md) | Trace a message through UI, socket handler, database, broadcast, and receipt |
 | [Concepts](02-CONCEPTS.md) | Explain connection identity, user presence, transactions, ordering, and trust |
-| [Worked repairs](03-WORKED-CHANGE.md) | Describe six reproduced defects and why their fixes work |
+| [Worked repairs](03-WORKED-CHANGE.md) | Describe six reproduced defects, a seventh found later, and why their fixes work |
 | [Testing and debugging](04-TESTING-AND-DEBUGGING.md) | Run real client/server tests and inspect state after a failure |
 | [Practice](05-PRACTICE.md) | Complete progressively independent changes with acceptance criteria |
 | [Solutions and review](06-SOLUTIONS-AND-REVIEW.md) | Compare your tradeoffs and evidence against a review rubric |
@@ -33,21 +33,15 @@ npm.cmd run build
 npm.cmd run dev
 ```
 
+Non-Windows shells (macOS, Linux, WSL) use the same commands without the `.cmd` suffix.
+
 The root process runner needs its own install. `install:all` now performs locked installs in both server and client. The integration tests intentionally load the real Socket.IO server package from the server install and the real client package from the client install; install both before running the root test command. No new testing framework dependency was added.
 
 The browser defaults to port 5176 and the server to 4200. HTTP and socket base URLs are separate client environment values. The server's ordinary database remains `server/data/chat.db`. Tests set `CHAT_DB_PATH=:memory:` before the database module is imported, assert that choice, and discard their own state afterward. Your normal chat history is not a test fixture.
 
 ## Start the trace lab from an empty database
 
-The committed `server/data/chat.db` carries whatever the last session left. Run `npm run reset:db` (deletes `chat.db` and its `-wal`/`-shm` files; the server recreates the schema on start) before `07-TRACE-LAB.md`, so the sequence numbers and presence counts you record are yours.
-Non-Windows shells (macOS, Linux, WSL): the same commands without the `.cmd` suffix:
-
-```bash
-npm ci
-npm run install:all
-npm test
-npm run build
-```
+`server/data/` is gitignored, so `chat.db` is never committed, but a local one carries whatever your last session left. Run `npm run reset:db` (deletes `chat.db` and its `-wal`/`-shm` files; the server recreates the schema on start) before `07-TRACE-LAB.md`, so the sequence numbers and presence counts you record are yours.
 
 ## Delivered behavior and boundaries
 

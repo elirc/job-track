@@ -2,7 +2,7 @@
 
 ## Story 1: the customer who kept leaving
 
-**Situation.** Agents reported that customers vanished from the presence list mid-conversation and then reappeared. It was not a network problem: the customer was still typing. It happened to anyone with the chat open in two tabs.
+**Situation.** With the chat open in two tabs, closing one made the customer vanish from the room's presence while the other tab was still connected. This was found by reproduction (a failing test), not by user reports; tell it that way.
 
 **Task.** Find out whether connections were dropping or the bookkeeping was wrong, then fix it without changing what the client renders.
 
@@ -28,7 +28,7 @@
 
 **Action.** The repaired query resolves the target's SQLite `rowid` and selects `created_at < ? OR (created_at = ? AND rowid <= ?)` (`server/src/socket.js:138-140`), and the history queries gained the same tie-break in their ordering (`server/src/lib/chatService.js:99`). Then, while writing the course chapter for this repair, I noticed the range read was still outside the transaction that wrapped the receipt writes, so a message committed between the read and the writes would be skipped while the acknowledgement claimed otherwise. Both reads and all writes moved inside one `db.transaction` (`server/src/socket.js:134-144`).
 
-**Result.** The tie case is pinned by "read-through does not mark a later message sharing the target timestamp" (`test/socket.test.cjs:114`) and the transaction boundary by a fourteenth test asserting that a message committed afterwards with an earlier timestamp is not marked by that read-through (`test/socket.test.cjs:196`). The scope is stated rather than oversold: better-sqlite3 transactions are synchronous, so in one process the interleaving cannot occur; the boundary matters once a second process writes the same file.
+**Result.** The tie case is pinned by "read-through does not mark a later message sharing the target timestamp" (`test/socket.test.cjs:114`) and the transaction boundary by a fourteenth test asserting that a message committed afterwards with an earlier timestamp is not marked by that read-through (`test/socket.test.cjs:196`); that test documents the contract but would also pass against the old handler. The scope is stated rather than oversold: better-sqlite3 transactions are synchronous, so in one process the interleaving cannot occur; the boundary matters once a second process writes the same file.
 
 ## Resume bullets
 
@@ -46,7 +46,7 @@
 
 From `astraupskill/05-PRACTICE.md` and the limits in `astraupskill/VERIFICATION.md`:
 
-1. A complete message cursor. History paginates on `created_at < ?` alone (`server/src/lib/chatService.js:80-110`), so a page boundary that lands on tied timestamps can skip or repeat a message even though the ordering breaks the tie.
+1. A complete message cursor. History paginates on `created_at < ?` alone (`server/src/lib/chatService.js:98`), so a page boundary that lands on tied timestamps can skip or repeat a message even though the ordering breaks the tie.
 2. Idempotent sends. Every `send_message` mints a new uuid (`server/src/socket.js:58`), so a client retry after a timeout creates a second message.
 3. A single-query room summary. `getRoomsForUser` runs two extra queries per room for the last message and the unread count (`server/src/lib/chatService.js:33-77`).
 4. Trusted access. Identity is caller-supplied, `GET /api/rooms` grants agent-wide visibility to anyone who passes `role=agent` (`server/src/routes/api.js:50-62`), and attachment urls are validated by shape, not ownership.

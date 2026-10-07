@@ -22,7 +22,7 @@ The [persistence test](../server/test/persistence.test.cjs) creates a temporary 
 
 Use disposable Redis and SQLite state that belongs only to this lab. Set the same absolute `TASK_QUEUE_DB_PATH` for API and worker if overriding the default. Do not use `:memory:` for separate API and worker processes: they would see unrelated databases.
 
-Start Redis with your normal local development procedure, install dependencies, and run `npm.cmd run dev`. The default API is on port 4100 and the browser on 5175. This request creates a simulation with no random failures:
+Start Redis (for example `npm.cmd run redis:up`), install dependencies, and run `npm.cmd run dev`. The default API is on port 4100 and the browser on 5175. This request creates a simulation with no random failures:
 
 ```powershell
 $api = 'http://localhost:4100/api'
@@ -46,6 +46,6 @@ Repeat with `failRate = 1` and the same small attempt budget to force terminal s
 
 ## Explore the outage boundary
 
-With the API still running, make the disposable broker unavailable, then submit another campaign. The campaign should remain visible locally with pending dispatch. Restore the broker and observe recovery. Record the job IDs and compare the outbox's dispatched timestamp with worker state. If a worker completes before dispatch marking, its status must not move backward to queued.
+With the API still running, make the disposable broker unavailable, then submit another campaign. The campaign should remain visible locally with pending dispatch. Restore the broker and observe recovery. If you restart the compose Redis rather than just blocking it, expect a different result: it runs with persistence off (`docker-compose.yml:6`), so jobs dispatched before the restart are gone, their outbox rows stay marked dispatched, and their tracking rows stay `queued`. That is a real gap, not a lab mistake. Record the job IDs and compare the outbox's dispatched timestamp with worker state. If a worker completes before dispatch marking, its status must not move backward to queued.
 
 This outage experiment, actual BullMQ retries, and browser behavior were not executed in the recorded verification. Save your own versions, commands, observations, and cleanup notes. Avoid deleting or flushing a shared Redis database as a shortcut; isolate the lab's state first.

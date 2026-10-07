@@ -46,14 +46,34 @@ Write a short decision note: “We chose X because it preserves Y under Z. It do
 
 ## `undefined`, `null` and absent: three states of a partial update
 
-A `PATCH` body can say three different things about `location`: the key is **absent** (keep what is stored), the key is **`""`** (the user cleared the field), or the key has a **value**. JSON has no `undefined`, so the wire only carries the last two, and Zod has to turn `""` into an explicit "clear" that the route can tell apart from "not sent". That is what the transform in `server/src/validation.js` does:
+A `PUT /api/applications/:id` body can say three different things about `location`: the key is **absent** (keep what is stored), the key is **`""`** (the user cleared the field), or the key has a **value**. JSON has no `undefined`, so "absent" is expressed by leaving the key out, and Zod has to turn `""` into an explicit "clear" that the route can tell apart from "not sent". That is what the `.or(z.literal("").transform(() => null))` branch does (`server/src/validation.js:31-37`):
 
 ```js
-// before: an empty string failed the URL/date rule, or was stored as ""
-job_url: z.string().url().max(500).optional(),
-// after: absent stays undefined; "" becomes null; a value is validated
-job_url: z.string().url().max(500).optional().or(z.literal("").transform(() => null)),
+const optionalUrlSchema = z
+  .string()
+  .trim()
+  .url()
+  .max(500)
+  .optional()
+  .or(z.literal("").transform(() => null));
 ```
 
-The route then merges with the three states in mind (`server/src/routes/applications.js`, the `merged` block): `data.location !== undefined ? data.location || null : existing.location`. Absent -> keep; `null` -> clear; value -> replace. SQLite stores `null` as `NULL`, so a cleared field reads back as `null`, never as `""` or `0`. The salary fields use `z.coerce.number().nullable()` for the same reason: blank must not become zero, which is the first test's whole point.
+The same branch appears on `optionalDateSchema` (line 29), `location` (line 48) and `notes` (line 66). The route then merges with the three states in mind (`server/src/routes/applications.js:156-168`): `data.location !== undefined ? data.location || null : existing.location`. Absent -> keep; `null` -> clear; value -> replace. SQLite stores `null` as `NULL`, so a cleared field reads back as `null`, never as `""` or `0`.
+
+Salaries need one more step because `z.coerce.number()` calls `Number(value)`, and `Number("")` is `0`. A `z.preprocess` maps `""` (and `null`) to `null` *before* coercion runs (`server/src/validation.js:50-57`), and `.nullable()` lets that `null` through. Blank must not become zero; that is the first test's whole point.
+
+Dates have a similar trap. `Date.parse("2026-02-30")` is a finite number in V8: it silently rolls over to March 2. So `realDate` (`server/src/validation.js:18-21`) also checks that formatting the parsed date gives back the same label:
+
+```js
+const realDate = (value) =>
+  /^\d{4}-\d{2}-\d{2}$/.test(value) &&
+  Number.isFinite(Date.parse(value)) &&
+  new Date(value).toISOString().slice(0, 10) === value;
+```
+
+**Check:** `node -e "console.log(Number.isFinite(Date.parse('2026-02-30')), new Date('2026-02-30').toISOString().slice(0,10))"` prints `true 2026-03-02`. A finiteness check alone would accept the date; the round-trip comparison is what rejects it.
+
+### Where the contract stops
+
+The three-state rule is enforced by the server only. The React form's `toPayload` (`client/src/components/ApplicationFormModal.jsx:71-85`) maps every blank optional field to `undefined` (`location: values.location || undefined`, and so on), and axios serializes with `JSON.stringify`, which drops `undefined` keys. So a blank field in the edit form becomes an *absent* key, and the server keeps the old value. **Check:** `node -e "console.log(JSON.stringify({company:'Acme', notes: undefined}))"` prints `{"company":"Acme"}`.
 

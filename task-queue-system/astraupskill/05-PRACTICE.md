@@ -2,9 +2,13 @@
 
 These are proposed learner extensions, not additional features already delivered. Use [the solution guide](06-SOLUTIONS-AND-REVIEW.md) after an initial attempt. Keep each change reviewable and state its failure behavior before implementation.
 
-## 7. Bound the outbox and the broker history
+## Warm-up: verify three claims from the shell
 
-`queue_outbox` (`server/src/lib/outbox.js`) keeps every dispatched row forever, and `stageQueueJob` sets `removeOnComplete: false, removeOnFail: false` so BullMQ keeps every job too. Add retention: delete or archive `queue_outbox` rows with `dispatched_at` older than N days, and give the queue a `removeOnComplete: { age: 24 * 3600, count: 1000 }` policy (see `server/src/queues/index.js` for the shape used elsewhere). Then argue, in writing, why an outbox row may be deleted only after the broker has acknowledged the job (`dispatched_at` set) and never before: the row *is* the retry intent, and deleting it before the ack turns a lost acknowledgement into a lost job. Test: a row with `dispatched_at = NULL` older than N days survives the cleanup; a dispatched one older than N days does not; the tracking rows are untouched.
+These need no install, Redis, or build. Run them from `task-queue-system/server`.
+
+- **Goal:** confirm the suite size the docs quote. **Check:** `grep -c "^test(" test/*.cjs` prints `campaigns.test.cjs:4`, `outbox.test.cjs:14`, `persistence.test.cjs:1` (19 total).
+- **Goal:** see that per-job options override the queue's retention defaults. **Check:** `grep -n "removeOnComplete" src/lib/outbox.js src/queues/index.js` shows `false` at `outbox.js:8` (used for every dispatched job) and the `{ age, count }` object at `queues/index.js:18`, which therefore never applies.
+- **Goal:** prove the simulated sender is deterministic at the extremes, so `failRate: 0`/`1` are safe for the broker lab. `emailProcessor.js` has no dependencies. **Check:** `node -e "const {simulateEmailSend}=require('./src/workers/emailProcessor');simulateEmailSend({recipientEmail:'a@example.test',failRate:0}).then(r=>console.log('ok',r.delivered));simulateEmailSend({recipientEmail:'b@example.test',failRate:1}).catch(e=>console.log('fail',e.code))"` prints `ok true` and `fail SMTP_TEMP_ERROR` (order may vary because of the random delay).
 
 ## 1. Add an operator-facing dispatch detail view
 
@@ -41,5 +45,11 @@ Acceptance: cleanup cannot remove evidence required by a pending or uncertain di
 Add authenticated operator access to campaign creation, dashboard reads, requeue, and Bull Board. Define rate/volume limits and a trusted provider interface if you replace the simulation with a real sender. Provider-side idempotency and message-delivery semantics need their own design; the queue outbox alone does not solve them.
 
 Acceptance: unauthorized callers cannot create work or inspect recipient data; operator actions have an audit trail; one tenant cannot see another's campaigns; a simulated provider acknowledgement loss does not silently become a claim of exactly-once delivery. Keep provider tests isolated and use explicit sandbox credentials only when authorized.
+
+## 7. Bound the outbox and the broker history
+
+This is the implementation step for the policy you designed in task 5. Nothing in `server/src` deletes `queue_outbox` rows, and `stageQueueJob` sets `removeOnComplete: false, removeOnFail: false` (`server/src/lib/outbox.js:8`) so BullMQ keeps every job too. Editing the queue defaults in `server/src/queues/index.js` will not help: those already set a retention policy, and per-job options override them. Add retention: delete or archive `queue_outbox` rows whose `dispatched_at` is older than N days, and change the per-job options to a bounded `removeOnComplete`/`removeOnFail`. Then argue, in writing, why an outbox row may be deleted only after the broker has acknowledged the job (`dispatched_at` set) and never before: the row *is* the retry intent, and deleting it before the ack turns a lost acknowledgement into a lost job. Also state how long a broker record must outlive its ack for the stable-ID deduplication in task 5 to hold.
+
+Acceptance: a row with `dispatched_at = NULL` older than N days survives the cleanup; a dispatched one older than N days does not; the tracking rows are untouched.
 
 Finish with a reviewer note: accepted behavior, transaction boundaries, retry scopes, test evidence, operational cost, and remaining deployment requirements. Those are the habits this project is meant to teach beyond basic endpoint construction.

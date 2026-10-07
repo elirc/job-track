@@ -29,7 +29,7 @@ Start the detailed [durable dispatch and CRUD upskilling course](astraupskill/RE
 A 201 creation response means local acceptance, not completed broker dispatch. Pending work remains visible during Redis outages. Per-outbox-job options retain broker records for uncertain-dispatch deduplication; plan cleanup and reconciliation before production use.
 
 ## Local setup
-1. Install Redis and run it on `127.0.0.1:6379`.
+1. Run Redis on `127.0.0.1:6379`, either your own install or `npm run redis:up` (starts `redis:7-alpine` from `docker-compose.yml` with persistence disabled; `npm run redis:down` stops it).
 2. Install dependencies:
 
 ```bash

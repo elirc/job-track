@@ -70,6 +70,7 @@ Why separate `read_receipts` table:
 - `read_update`
 - `room_presence`
 - `conversation_updated`
+- `server_error` (only when a rejected event carried no acknowledgement callback; `server/src/socket.js:71-74`)
 
 Design principle:
 - save to DB first, then broadcast authoritative record
@@ -193,7 +194,7 @@ Key client state buckets:
 ## 11. Common Mistakes to Avoid
 
 - broadcasting unsaved message payloads (can create ghost messages)
-- forgetting room membership validation on send
+- forgetting room membership validation on send (this repo checks that the *socket* joined the room, but `join_room` itself only checks that the room exists: `server/src/socket.js:90`)
 - storing typing indicators in DB (unnecessary churn)
 - not cleaning online presence on disconnect
 - calculating unread counts only client-side from partial cache
@@ -205,6 +206,13 @@ Key client state buckets:
 - message pagination cursors for very large rooms
 - rate limiting and websocket abuse protection
 - horizontal scaling with socket adapter (Redis adapter)
+
+### Verified gaps in the current code
+
+- Any session can read any room. Room IDs come back from unauthenticated `GET /api/agent/active-conversations` (`server/src/routes/api.js:118`) and `GET /api/messages/search` (`server/src/routes/api.js:157`); `join_room` then needs only an existing room (`server/src/socket.js:90`) and returns its last 50 messages (`server/src/socket.js:104`). `GET /api/rooms/:roomId/messages` (`server/src/routes/api.js:96`) has no check either.
+- Uploads are served as active content. Multer keeps the original extension (`server/src/routes/api.js:26`) and `express.static` serves `/uploads` with a type derived from it (`server/src/server.js:23`), so an uploaded `.html` or `.svg` renders as a page on the API origin. It is low impact today only because that origin holds no credentials.
+- Receipt writes grow with room size. Every `mark_read` re-upserts every message from the start of the room through the target (`server/src/socket.js:138-142`), and the upsert overwrites `read_at` (`server/src/socket.js:13-14`), so `read_at` means "last marked", not "first read". The client emits `mark_read` for every incoming message from someone else (`client/src/App.jsx:152-158`), and each resulting `read_update` makes every client in the room refetch messages and rooms (`client/src/App.jsx:187-191`).
+- The agent dashboard's last-message subqueries order by `created_at` only (`server/src/routes/api.js:131`, `138`), without the `rowid` tie-break that `chatService.js:53` uses, so tied timestamps can show a different "last message" than the room list.
 
 ## 13. File Map to Study
 

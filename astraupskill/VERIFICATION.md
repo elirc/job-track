@@ -60,3 +60,13 @@ These are focused learning improvements, not a production-readiness certificatio
 Delivery hashes and local course links are checked after applying the files. Logs, screenshots, diffs and backups are in AstraOrganized2/astrafinalplan/implementation/batch04. The combined report is AstraOrganized2/astrdocs/ALL_75_PROJECTS_REPORT.md.
 
 Toolchain: Node 22.16.0; `better-sqlite3` ^11 (native module, rebuild with `npm rebuild better-sqlite3 --prefix server` if the ABI does not match). `npm test` at the root runs `npm run test --prefix server`, which runs `node --test ../test/*.test.js`; Node 22 expands the pattern itself, so it works under cmd.exe and PowerShell.
+
+## Note added 2026-10-06
+
+Re-checked against the source in this repository; the record above is left as written. Corrections a reader needs:
+
+- Test count still matches: `grep -c "^test(" test/applications.test.js` prints `4`. The suite was not re-run on 2026-10-06 because dependencies are not installed in this checkout.
+- "client-typecheck" has no script in this repository: `client/package.json` defines only `dev`, `build` and `preview`, and the only TypeScript files (`client/src/main.ts`, `client/src/counter.ts`) are unused Vite template leftovers.
+- The `AstraOrganized2/...` evidence paths and the pre-change backup are not part of this repository. `job-tracker-next/` holds a copy with the pre-change behaviour and can be used for the diff instead.
+- Not covered by the checks above: the React edit form drops blank optional fields (`client/src/components/ApplicationFormModal.jsx:71-85`), so the "blank clears the field" behaviour is reachable through the API but not through the UI.
+- Dependency-free checks that were run and pass are listed in `05-PRACTICE.md` ("Warm-up checks").

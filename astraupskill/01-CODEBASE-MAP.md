@@ -35,9 +35,11 @@ This diagram names responsibilities, not necessarily separate files. A small bro
 
 ## Where to read first
 
-1. [server/src/validation.js](../server/src/validation.js): locate `optionalDateSchema` and read its inputs, branches and return/side effects.
-2. [test/applications.test.js](../test/applications.test.js): read the scenario names before the helper code.
-3. The root [README](../README.md): connect setup and the larger application workflow.
+1. [server/src/validation.js](../server/src/validation.js): locate `realDate` (lines 18-21) and `optionalDateSchema` (lines 23-29) and read their inputs, branches and return values.
+2. [server/src/routes/applications.js](../server/src/routes/applications.js): the PUT handler (lines 126-208), especially the `merged` block (156-168) and the post-merge salary guard (171-181), then the transition no-op (228-230).
+3. [test/applications.test.js](../test/applications.test.js): read the four scenario names (lines 44, 67, 89, 111) before the helper code.
+4. [client/src/components/ApplicationFormModal.jsx](../client/src/components/ApplicationFormModal.jsx): `toPayload` (lines 71-85). Compare what the form sends with what the server is ready to accept; they disagree about blank fields.
+5. The root [README](../README.md): connect setup and the larger application workflow.
 
 ## Source navigation
 
@@ -46,10 +48,8 @@ This diagram names responsibilities, not necessarily separate files. A small bro
 - [client/src/components/Layout.jsx](../client/src/components/Layout.jsx)
 - [client/src/components/ProtectedRoute.jsx](../client/src/components/ProtectedRoute.jsx)
 - [client/src/components/StatCard.jsx](../client/src/components/StatCard.jsx)
-- [client/src/counter.ts](../client/src/counter.ts)
 - [client/src/lib/api.js](../client/src/lib/api.js)
 - [client/src/main.jsx](../client/src/main.jsx)
-- [client/src/main.ts](../client/src/main.ts)
 - [client/src/pages/ApplicationsPage.jsx](../client/src/pages/ApplicationsPage.jsx)
 - [client/src/pages/DashboardPage.jsx](../client/src/pages/DashboardPage.jsx)
 - [client/src/pages/LoginPage.jsx](../client/src/pages/LoginPage.jsx)
@@ -66,6 +66,8 @@ This diagram names responsibilities, not necessarily separate files. A small bro
 - [server/src/server.js](../server/src/server.js)
 - [server/src/utils.js](../server/src/utils.js)
 - [server/src/validation.js](../server/src/validation.js)
+
+Skip `client/src/main.ts`, `client/src/counter.ts` and `client/src/style.css`: they are Vite TypeScript template leftovers. `client/index.html` loads `/src/main.jsx`, so they never run.
 
 ## A practical reading technique
 

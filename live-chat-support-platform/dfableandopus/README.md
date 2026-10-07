@@ -8,7 +8,7 @@ I took a realtime support chat that had no test command and six reproducible def
 
 ## Target stack
 
-Node and JavaScript throughout: Express routes, a Socket.IO event API, Zod validation shared between both, synchronous better-sqlite3 with explicit transactions, and a React 19 client. That is close to what most CRUD job descriptions mean, with one extra dimension worth rehearsing: half the API surface here is events, not HTTP, so "what status code" becomes "what acknowledgement" and the equivalence has to be argued rather than assumed.
+Node and JavaScript throughout: Express routes, a Socket.IO event API, Zod validation shared between both, synchronous better-sqlite3 with explicit transactions, and a React 18 client (`client/package.json`). That is close to what most CRUD job descriptions mean, with one extra dimension worth rehearsing: half the API surface here is events, not HTTP, so "what status code" becomes "what acknowledgement" and the equivalence has to be argued rather than assumed.
 
 ## Two-week use
 
@@ -17,7 +17,7 @@ Node and JavaScript throughout: Express routes, a Socket.IO event API, Zod valid
 - Days 6-7: `03-CODE-READING-DRILL.md` timed and cold.
 - Days 8-9: `02-STORIES-AND-RESUME.md` out loud; the presence story is the one non-engineers understand fastest.
 - Days 10-12: `04-TAKE-HOME.md` against `test/socket.test.cjs`.
-- Days 13-14: `05-SYSTEM-DESIGN-FOLLOWUPS.md`, with `06-FLASHCARDS.md` throughout.
+- Days 13-14: group D of `01-INTERVIEW-QUESTIONS.md` (scaling and security follow-ups) with `../ARCHITECTURE_DEEP_DIVE.md` section 12.
 
 ## Files
 
@@ -25,5 +25,3 @@ Node and JavaScript throughout: Express routes, a Socket.IO event API, Zod valid
 - [02-STORIES-AND-RESUME.md](02-STORIES-AND-RESUME.md)
 - [03-CODE-READING-DRILL.md](03-CODE-READING-DRILL.md)
 - [04-TAKE-HOME.md](04-TAKE-HOME.md)
-- [05-SYSTEM-DESIGN-FOLLOWUPS.md](05-SYSTEM-DESIGN-FOLLOWUPS.md)
-- [06-FLASHCARDS.md](06-FLASHCARDS.md)

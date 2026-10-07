@@ -4,7 +4,7 @@ The test suite separates local application guarantees from broker behavior. It u
 
 ## Which tests are regressions, and which are specifications
 
-Two of the nineteen tests are true regressions: they were run against the old code and failed there (VERIFICATION): `validation failure returns null after writing the error response` and `unavailable queue keeps dispatch intent and campaign tracking for retry`. The other seventeen were written alongside the new outbox, dispatcher and worker and describe the intended behavior; they never had an old implementation to fail against. The distinction matters for what a green test proves: a regression test proves a bug is gone; a specification test proves the code matches the author's understanding, which may share the author's blind spots. When you add a test, say which kind it is in its name or a comment.
+Two of the nineteen tests are true regressions: they were run against the old code and failed there (VERIFICATION): `validation failure returns null after writing the error response` and `campaign acceptance persists dispatch intent without waiting for Redis` (both in `server/test/campaigns.test.cjs`). The other seventeen were written alongside the new outbox, dispatcher and worker and describe the intended behavior; they never had an old implementation to fail against. The distinction matters for what a green test proves: a regression test proves a bug is gone; a specification test proves the code matches the author's understanding, which may share the author's blind spots. When you add a test, say which kind it is in its name or a comment.
 
 ## Run a focused scenario
 
@@ -16,6 +16,8 @@ npm.cmd test --prefix server -- --test-name-pattern="new process"
 ```
 
 The [campaign tests](../server/test/campaigns.test.cjs) check helper control flow, HTTP 400 without writes, acceptance without waiting for a queue, and a dashboard response with local pending counts while Redis is unavailable. A correct response body is not enough; the tests inspect the durable rows that explain the response.
+
+Review finding: one assertion in that file can no longer fail. `fakeQueue` only has `addBulk` (`server/test/campaigns.test.cjs:12`), and it is passed to `createCampaignRouter(fakeQueue)` (line 16), but `createCampaignRouter` takes no arguments (`server/src/routes/campaigns.js:6`) and the route never touches a queue. So `assert.equal(queueCalls, 0)` (line 35) passes whether or not the route would call Redis. It is left over from the old `addBulk` route. The row assertions on lines 36-38 carry the real proof. A test double that nothing can reach proves nothing.
 
 ## Understand the controlled queue
 
@@ -39,6 +41,6 @@ The temporary directory's resolved path is checked before cleanup. The test neve
 
 Start with the local tracking status. Pending means dispatch has not been acknowledged locally. Inspect the corresponding outbox row's attempt count, last error, and dispatched timestamp. Queued means dispatch was acknowledged while the job was still pending; active/retrying/completed/failed come from worker projection.
 
-If Redis is unavailable, local pending work should remain visible. If Redis contains a job but SQLite is still pending, investigate the acknowledgement/dispatch-mark window. If the worker reports an unknown tracking row, verify that API and worker use the same absolute database file. Two memory databases or two different relative paths create unrelated state.
+If Redis is unavailable, local pending work should remain visible. If Redis contains a job but SQLite is still pending, investigate the acknowledgement/dispatch-mark window. If a row is stuck at `queued` and its outbox row has `dispatched_at` set but Redis has no job with that ID, Redis probably restarted: the compose Redis has persistence off (`docker-compose.yml:6`), and the dispatcher only reads rows `WHERE dispatched_at IS NULL` (`server/src/lib/outbox.js:26`), so nothing will resend it. If the worker reports an unknown tracking row, verify that API and worker use the same absolute database file. Two memory databases or two different relative paths create unrelated state.
 
 Finally, run the full suite and the React build after a focused change. A passing build does not verify browser polling races or user interaction. A passing controlled-queue test does not verify Redis retries or BullMQ event ordering. Report each boundary precisely and use the practice plan to choose the next integration test.

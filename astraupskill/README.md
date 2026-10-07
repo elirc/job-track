@@ -1,6 +1,6 @@
-# Organized Desktop Job Track: precise optional edits
+# Job Track: precise optional edits
 
-This is a hands-on course for a junior software engineer using the actual project in `_Organized Desktop/08 App And Product Projects/job track`. The central skill is **null versus omission, calendar validation and repeat-safe commands**. The implementation is already present: use it as a worked example, then recreate a small variation independently.
+This is a hands-on course for a junior software engineer using the root app of this repository (`client/`, `server/`, `test/`). The central skill is **null versus omission, calendar validation and repeat-safe commands**. The implementation is already present: use it as a worked example, then recreate a small variation independently.
 
 ## What you will be able to do
 
@@ -17,7 +17,7 @@ Be comfortable with variables, arrays, objects, functions, conditionals and call
 
 ## Start the project
 
-Work in this job track folder, using only its root client and server packages. Other projects nested nearby are independent.
+Work in the repository root, using only its root client and server packages. The four sub-project folders (`job-tracker-next/`, `live-chat-support-platform/`, `restaurant-kitchen-display-system/`, `task-queue-system/`) are independent.
 
 ```powershell
 npm install
@@ -26,7 +26,7 @@ $env:JWT_SECRET = 'replace-with-a-long-local-learning-secret'
 npm run dev
 ```
 
-The Express API uses SQLite and the React client uses Vite. JWT_SECRET must be set for the API to start. JOB_TRACK_DATA_DIR optionally selects another data directory. Open the local URL printed by Vite.
+The Express API uses SQLite and the React client uses Vite. JWT_SECRET must be set for the API to start (`server/src/server.js:8-10`); instead of the environment variable you can copy `server/.env.example` to `server/.env`, which `dotenv` loads. JOB_TRACK_DATA_DIR optionally selects another data directory (`server/src/db.js:5-6`). Open the local URL printed by Vite.
 
 ```powershell
 npm test
@@ -35,7 +35,9 @@ npm run build
 
 The test suite creates a temporary database directory and synthetic JWT secret, registers synthetic users, and calls the real API on a random loopback port. It closes SQLite and removes only that temporary directory. The native better-sqlite3 dependency must match the Node version used to run the server; npm install normally handles that binding.
 
-The commands are run from this project’s folder, not from the Desktop inventory repository. Existing README/Fable material remains available. This folder teaches the implemented change and points to executable source and tests rather than replacing older guides.
+The root [README](../README.md) and [ARCHITECTURE_DEEP_DIVE.md](../ARCHITECTURE_DEEP_DIVE.md) remain the general guides. This folder teaches the implemented change and points to executable source and tests rather than replacing them.
+
+Before installing anything you can already run the dependency-free checks in [05-PRACTICE.md](05-PRACTICE.md); they use only `node -e` and `grep` against files that import nothing from `node_modules`.
 
 ### Toolchain
 
@@ -73,4 +75,4 @@ Keep a short learning log with four fields: prediction, observed result, explana
 
 ## Scope
 
-Blank optional edits explicitly clear nullable fields, omitted fields remain unchanged, blank salaries remain null, and real dates are validated. IDs and sorting are deterministic; a repeated same-status transition returns the existing record without touching its timestamp. Login, registration and protected-route selectors now read stable scalar values, avoiding a Zustand render loop. This is one bounded improvement, not certification of every feature. Read VERIFICATION.md for checks actually executed. Exercises are intentionally future practice; do not confuse them with completed implementation.
+Blank optional edits explicitly clear nullable fields, omitted fields remain unchanged, blank salaries remain null, and real dates are validated. IDs and sorting are deterministic; a repeated same-status transition returns the existing record without touching its timestamp. Login, registration and protected-route selectors now read stable scalar values, avoiding a Zustand render loop. This is one bounded improvement, not certification of every feature. One important limit: the three-state rule is a server API contract. The React edit form still drops blank fields before sending (`client/src/components/ApplicationFormModal.jsx:71-85`), so a user cannot clear a field from the UI yet. Exercise 2 in chapter 5 is about that gap. Read VERIFICATION.md for checks actually executed. Exercises are intentionally future practice; do not confuse them with completed implementation.

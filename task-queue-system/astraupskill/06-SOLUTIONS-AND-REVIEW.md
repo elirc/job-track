@@ -4,7 +4,7 @@ Use this chapter after attempting the practice tasks. The goal is to explain why
 
 ## What "pending" actually means in the row
 
-Before reviewing a detail view, read the dispatcher that owns the transition, `server/src/lib/outbox.js:34`. The tracking row moves to `queued` only `WHERE ... status = 'pending'`, which is why a worker that already reported `active` or `completed` is not overwritten by a late acknowledgement.
+Before reviewing a detail view, read the dispatcher that owns the transition, `server/src/lib/outbox.js:33-41`. The tracking row moves to `queued` only `WHERE ... status = 'pending'`, which is why a worker that already reported `active` or `completed` is not overwritten by a late acknowledgement.
 
 ```js
           await queue.add(row.job_name, JSON.parse(row.payload_json), JSON.parse(row.options_json));
@@ -46,7 +46,7 @@ Use bounded scans and a progress marker so a large history does not block ordina
 
 The delivery retains queue records for stable-ID reuse and keeps dispatched outbox rows as evidence. That is understandable for a teaching project but not an unlimited production storage policy. Define a recovery window and decide which records remain necessary until every uncertain outcome has been resolved.
 
-A cleanup job should select eligible records from explicit state, avoid pending intent, and leave enough business history for support and audit needs. Test the boundary conditions. “Older than seven days” is not automatically safe if an old pending dispatch or unresolved reconciliation still depends on the record. Include backups and Redis persistence assumptions in the design review.
+A cleanup job should select eligible records from explicit state, avoid pending intent, and leave enough business history for support and audit needs. Test the boundary conditions. “Older than seven days” is not automatically safe if an old pending dispatch or unresolved reconciliation still depends on the record. Include backups and Redis persistence assumptions in the design review: the bundled Redis has persistence off (`docker-compose.yml:6`), so a restart drops dispatched-but-unfinished jobs while their outbox rows already count as dispatched.
 
 ## Trusted operations and real providers
 

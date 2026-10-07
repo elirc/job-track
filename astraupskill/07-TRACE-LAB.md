@@ -1,144 +1,12 @@
-# Trace lab: Organized Desktop Job Track: precise optional edits
+# Trace lab: Job Track precise optional edits
 
 [Course index](README.md) · [Worked change](03-WORKED-CHANGE.md) · [Tests](04-TESTING-AND-DEBUGGING.md)
 
 ## Run it before you trace it
 
-The first executable example from chapter 03, so the trace starts from a request you have actually sent:
+Start from the first test in [test/applications.test.js](../test/applications.test.js) (lines 44-66): it creates an application with blank salaries, then sends `PUT /api/applications/:id` with `{ notes: "", next_step_date: "" }`. Run `npm test` so the trace starts from a request you have actually sent.
 
-```javascript
-const { test, before, after } = require("node:test");
-const assert = require("node:assert/strict");
-const fs = require("node:fs/promises");
-const os = require("node:os");
-const path = require("node:path");
-let server, db, origin, directory, token, id;
-before(async () => {
-  directory = await fs.mkdtemp(path.join(os.tmpdir(), "astra-job-test-"));
-  process.env.JOB_TRACK_DATA_DIR = directory;
-  process.env.JWT_SECRET = "isolated-test-key-not-for-deployment";
-  const { app } = require("../server/src/server");
-  db = require("../server/src/db");
-  server = app.listen(0, "127.0.0.1");
-  await new Promise((r) => server.once("listening", r));
-  origin = "http://127.0.0.1:" + server.address().port;
-  const r = await api("/auth/register", "POST", {
-    name: "Learner",
-    email: "learner@example.com",
-    password: "learning123",
-  });
-  assert.equal(r.status, 201);
-  token = r.data.token;
-});
-after(async () => {
-  if (server)
-    await new Promise((r) => {
-      server.close(r);
-      server.closeAllConnections();
-    });
-  db?.close();
-  if (directory) await fs.rm(directory, { recursive: true, force: true });
-});
-async function api(path, method = "GET", body) {
-  const r = await fetch(origin + "/api" + path, {
-    method,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: "Bearer " + token } : {}),
-    },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  return { status: r.status, data: r.status === 204 ? null : await r.json() };
-}
-test("create and clear optional fields without turning blank salary into zero", async () => {
-  const r = await api("/applications", "POST", {
-    company: "Acme",
-    role: "Engineer",
-    applied_date: "2026-09-01",
-    status: "applied",
-    salary_min: "",
-    salary_max: "",
-    notes: "Old notes",
-    next_step_date: "2026-09-10",
-  });
-  assert.equal(r.status, 201, JSON.stringify(r.data));
-  id = r.data.item.id;
-  assert.equal(r.data.item.salary_min, null);
-  const edit = await api("/applications/" + id, "PUT", {
-    notes: "",
-    next_step_date: "",
-  });
-  assert.equal(edit.status, 200);
-  assert.equal(edit.data.item.notes, null);
-  assert.equal(edit.data.item.next_step_date, null);
-  assert.equal(edit.data.item.company, "Acme");
-});
-test("impossible dates and partial salary inversions are rejected without changes", async () => {
-  assert.equal(
-    (await api("/applications/" + id, "PUT", { applied_date: "2026-02-30" }))
-      .status,
-    400,
-  );
-  assert.equal(
-    (
-      await api("/applications/" + id, "PUT", {
-        salary_min: 100,
-        salary_max: 200,
-      })
-    ).status,
-    200,
-  );
-  assert.equal(
-    (await api("/applications/" + id, "PUT", { salary_max: 50 })).status,
-    400,
-  );
-  assert.equal((await api("/applications/" + id)).data.item.salary_max, 200);
-  assert.equal((await api("/applications/1e2")).status, 400);
-});
-test("repeating the same transition is a no-op; another user cannot edit the record", async () => {
-  const before = (await api("/applications/" + id)).data.item;
-  const result = await api(`/applications/${id}/transition`, "PATCH", {
-    status: before.status,
-  });
-  assert.equal(result.status, 200);
-  assert.equal(result.data.item.updated_at, before.updated_at);
-  const other = await api("/auth/register", "POST", {
-    name: "Other",
-    email: "other@example.com",
-    password: "learning123",
-  });
-  const original = token;
-  token = other.data.token;
-  assert.equal(
-    (await api("/applications/" + id, "PUT", { company: "Stolen" })).status,
-    404,
-  );
-  token = original;
-  assert.equal((await api("/applications/" + id, "DELETE")).status, 204);
-});
-
-test("location and job_url follow the same three-state rule as notes", async () => {
-  const made = await api("/applications", "POST", {
-    company: "Three States", role: "Engineer", status: "applied", applied_date: "2026-01-15",
-    location: "Remote", job_url: "https://example.com/job",
-  }, token);
-  assert.equal(made.status, 201, JSON.stringify(made.data));
-  const path = "/applications/" + made.data.item.id;
-  const untouched = await api(path, "PUT", { role: "Senior Engineer" }, token);
-  assert.equal(untouched.status, 200, JSON.stringify(untouched.data));
-  assert.equal(untouched.data.item.location, "Remote");
-  assert.equal(untouched.data.item.job_url, "https://example.com/job");
-  const cleared = await api(path, "PUT", { location: "", job_url: "" }, token);
-  assert.equal(cleared.status, 200, JSON.stringify(cleared.data));
-  assert.equal(cleared.data.item.location, null);
-  assert.equal(cleared.data.item.job_url, null);
-  const bad = await api(path, "PUT", { job_url: "not a url" }, token);
-  assert.equal(bad.status, 400);
-  assert.equal((await api(path, "GET", undefined, token)).data.item.job_url, null);
-});
-```
-
-Watch the server log while it runs, then follow the boundaries below with that exact request in mind.
+`morgan("dev")` (`server/src/server.js:28`) logs one line per request; watch it while the tests run, then follow the boundaries below with that exact request in mind.
 
 ## The concrete case
 
@@ -158,11 +26,11 @@ For example, an edit can change a title while preserving an ID. A status command
 
 ### Boundary 1 — the applications page decides what to send
 
-`client/src/pages/ApplicationsPage.jsx`: the edit form sends every field it renders, so a cleared input arrives as `""`, never as a missing key; the status buttons send only `{ status }`. That difference is what the three-state rule in chapter 2 is built for.
+`client/src/components/ApplicationFormModal.jsx` builds the body in `toPayload` (lines 71-85), and `client/src/pages/ApplicationsPage.jsx` sends it with `api.put` (line 101). The form sends every field, but a cleared optional input becomes `undefined` (for example `notes: values.notes || undefined`, line 83) and is dropped from the JSON. So from the browser a cleared field arrives as a *missing key*, never as `""`: the UI cannot use the server's clear contract (see [chapter 2](02-CONCEPTS.md#where-the-contract-stops)). The tests send `""` directly. The status buttons send only `{ status }` to `PATCH /api/applications/:id/transition` (line 132).
 
 ### Boundary 2 — the request leaves the browser
 
-`client/src/api` wraps `fetch` with the stored JWT as `Authorization: Bearer <token>`; edits are `PATCH /api/applications/:id`. A 401 clears the token and sends the user to the login page; a 400 or 404 is shown as the server's `message`.
+`client/src/lib/api.js` is an axios instance whose request interceptor (lines 7-16) adds `Authorization: Bearer <token>` from `localStorage`; edits are `PUT /api/applications/:id`. There is no response interceptor: a 401 during normal use is shown as an error message like any other failure (`requestError.response?.data?.message`, for example `ApplicationsPage.jsx:106`). Only `hydrate()` at startup clears a stored token when `/auth/me` fails (`client/src/store/authStore.js:22-30`, the `catch` at line 26).
 
 ### Boundary 3 — authentication and validation run before the handler body
 
@@ -170,7 +38,7 @@ For example, an edit can change a title while preserving an ID. A status command
 
 ### Boundary 4 — the handler merges three-state fields and enforces transitions
 
-Still in `applications.js`: a status change is checked against `ALLOWED_TRANSITIONS[existing.status]` (a repeated identical status is a no-op, the third test); then the `merged` block combines `existing` with `data`, turning `""` into `null` for `location`, `job_url`, `notes` and `next_step_date`, and re-validates the salary pair after the merge because a partial update can change only one side.
+Still in `applications.js`: a status change is checked against `ALLOWED_TRANSITIONS[existing.status]` (lines 146-154; the check is skipped when the status is unchanged. The no-op the third test checks is in the separate transition route, lines 228-230); then the `merged` block combines `existing` with `data`, turning `""` into `null` for `location`, `job_url`, `notes` and `next_step_date`, and re-validates the salary pair after the merge because a partial update can change only one side.
 
 ### Boundary 5 — SQLite writes the row
 
@@ -178,7 +46,7 @@ The `UPDATE applications SET ... WHERE id = ? AND user_id = ?` runs through `bet
 
 ### Boundary 6 — the response tells the client what happened
 
-The route answers 200 with the re-read row (`SELECT * ... WHERE id = ?`), so `null` fields come back as `null`; the tests read `data.notes`, `data.next_step_date`, `data.location` and `data.job_url` straight from that response and then `GET` again to confirm the stored state.
+The route answers 200 with the re-read row (`SELECT * FROM applications WHERE id = ? AND user_id = ?`, lines 204-206), so `null` fields come back as `null`. The tests read `data.item.notes`, `data.item.next_step_date`, `data.item.location` and `data.item.job_url` straight from that response; tests 2 and 4 also `GET` after a rejected write to confirm nothing changed.
 
 ## Predict the regression scenarios
 
@@ -187,8 +55,9 @@ The route answers 200 with the re-read row (`SELECT * ... WHERE id = ?`), so `nu
 | create and clear optional fields without turning blank salary into zero | Initial records, request/input, expected result, and records that must remain unchanged. |
 | impossible dates and partial salary inversions are rejected without changes | Initial records, request/input, expected result, and records that must remain unchanged. |
 | repeating the same transition is a no-op; another user cannot edit the record | Initial records, request/input, expected result, and records that must remain unchanged. |
+| location and job_url follow the same three-state rule as notes | Initial records, request/input, expected result, and records that must remain unchanged. |
 
-Open the test file and identify the arrange, act and assert portions. Arrange creates the synthetic starting state. Act calls the real boundary. Assert reads the observable result. Some tests repeat a call or issue two calls together; explain why a single ordinary call would miss that defect. Tests may share a deliberate fixture within one suite, so read setup and earlier scenario state before copying one case into a standalone script.
+Open the test file and identify the arrange, act and assert portions. Arrange creates the synthetic starting state. Act calls the real boundary. Assert reads the observable result. Test 3 repeats a call (the same-status transition); explain why a single ordinary call would miss that defect. Tests may share a deliberate fixture within one suite, so read setup and earlier scenario state before copying one case into a standalone script.
 
 ## A successful request, described precisely
 
@@ -208,15 +77,11 @@ SQLite stores applications with a user_id ownership predicate. Read server/src/d
 
 Place a breakpoint immediately before the first write and another after the final write or publish step. On the success path, note what changed between those points. On the rejected-input path, the first write should never be reached when validation promises pre-write rejection. On a transactional failure path, some statements may execute and then roll back; reaching a write statement does not mean its effect committed.
 
-An await marks a place where another operation can run. It does not itself define a transaction. When the test uses Promise.all, sketch request A and request B in two columns. Show where each acquires a lock or reads state. The test should accept either winner while insisting on the same final invariant. For synchronous or browser-only validation, explain why concurrency is outside the tested function rather than borrowing a database explanation that does not apply.
+An await marks a place where another operation can run. It does not itself define a transaction. The application handlers contain no `await`, and `better-sqlite3` is synchronous, so in one Node process a read-check-write such as the PUT handler runs to completion before another request starts. The auth routes are different: `/register` awaits bcrypt between its email check and its insert (`server/src/routes/auth.js:18-28`). Sketch two simultaneous registrations for the same email in two columns and find which one reaches the `UNIQUE` constraint (`server/src/db.js:21`). Then work out where that error goes in an Express 4 `async` handler (see the root `ARCHITECTURE_DEEP_DIVE.md`, "Known gaps"). No test covers this.
 
 ## Explain the design tradeoff
 
-Partial update has three meanings: omitted means keep the old value, null means clear it, and a concrete value means replace it. An empty HTML text input is a string, so the boundary must map it deliberately. Converting blank to undefined removes the caller's intent to clear; Number("") creates zero, which incorrectly claims a known salary.
-
-Cross-field validation belongs after merging a partial update with stored data. A request containing only salary_max=50 can violate the saved salary_min=100 even if the request schema sees only one field. The existing merged salary guard is retained and tested. Real YYYY-MM-DD validation compares the parsed label, so February 30 cannot silently roll into March.
-
-A status command sets a desired state. Repeating the current state now returns that same record without updating updated_at. Other transitions still use ALLOWED_TRANSITIONS. This is a narrow retry guarantee; POST creation still needs a separate idempotency design. JWT ownership checks remain on every application path. JOB_TRACK_DATA_DIR lets tests use a fresh temporary database instead of touching the development data directory.
+Use the three tradeoffs from [chapter 2](02-CONCEPTS.md): three-state partial updates, cross-field validation after the merge, and a same-status transition as a desired-state command. For each one, name the line that implements it and the test that would fail without it. Then name the one place where the promise does not reach the user (the edit form) and say whether you would fix it in the client or change the API.
 
 ## Change one requirement independently
 

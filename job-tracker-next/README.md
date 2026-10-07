@@ -25,6 +25,8 @@ npm run dev
 4. Filter/search/sort in Applications.
 5. View stats and recent updates in Dashboard.
 
+Create `server/.env` from `server/.env.example` before `npm run dev`; the server throws at startup without `JWT_SECRET` (`server/src/server.js:8-10`). This copy has no automated tests. It lacks the fixes taught in the root app's `astraupskill/` course; see section 0 of `ARCHITECTURE_DEEP_DIVE.md` for the differences.
+
 ## API endpoints
 - `POST /api/auth/register`
 - `POST /api/auth/login`

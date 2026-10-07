@@ -191,7 +191,14 @@ Example: moving `applied -> interview`
 - Auth token is always server-verified (`/auth/me`) during hydrate.
 - All app rows are user-scoped in SQL.
 - Workflow enforcement is backend-only source of truth.
-- Query param validation limits invalid sorting/filtering fields.
+- Query param validation limits invalid sorting/filtering fields. `sort_by` is interpolated into SQL (`server/src/routes/applications.js:57`), which is safe only because `querySchema` restricts it to a fixed enum (`server/src/validation.js:97-106`). Keep that enum if you touch the query.
+
+### Known gaps (verified against the source)
+
+- **The edit form cannot clear a field.** The server treats `""` as "clear" (`server/src/validation.js:29,37,48,66`, merged at `server/src/routes/applications.js:156-168`), but the client's `toPayload` turns every blank optional field into `undefined` (`client/src/components/ApplicationFormModal.jsx:71-85`, and `optionalNumber` at lines 7-11 for salaries). `JSON.stringify` drops `undefined` keys, so the PUT omits them and the server keeps the old value. Clearing works through the API and the tests, not through the UI.
+- **Duplicate registration can crash the server.** `/register` checks for the email (`server/src/routes/auth.js:18`), then `await`s bcrypt (line 24), then inserts (lines 26-28). Two simultaneous sign-ups with the same email can both pass the check; the second insert hits the `UNIQUE` constraint (`server/src/db.js:21`) and throws inside an `async` handler. Express 4 (`server/package.json`: `^4.21.2`) does not forward a rejected promise to the error handler at `server/src/server.js:39-42`, so it becomes an unhandled rejection, which ends the process by default on Node 22. A fix is try/catch around the insert, returning 409.
+- **Login timing differs by account existence.** The messages match (`server/src/routes/auth.js:57,62`), but a missing email returns before `bcrypt.compare` runs (line 60). Response time can therefore reveal which emails are registered.
+- **The transition table exists twice.** `client/src/utils/status.js` `TRANSITIONS` copies `server/src/constants.js` `ALLOWED_TRANSITIONS`. They match today; nothing enforces that.
 
 ## 9. Common Mistakes to Avoid
 
@@ -205,7 +212,7 @@ Example: moving `applied -> interview`
 - refresh tokens and rotating JWT secrets
 - per-field audit history (status changed by/date)
 - stronger pagination (cursor-based)
-- test suite (API + component tests)
+- broader tests: `test/applications.test.js` has 4 API tests; auth, dashboard and list/filter routes and all client components have none
 - role-based collaboration (team view)
 
 ## 11. File Map to Study
@@ -218,6 +225,9 @@ Backend:
 - `server/src/routes/applications.js`
 - `server/src/routes/dashboard.js`
 - `server/src/validation.js`
+- `server/src/constants.js` (statuses and `ALLOWED_TRANSITIONS`)
+- `server/src/utils.js` (`parseOrRespond`)
+- `test/applications.test.js`
 
 Frontend:
 - `client/src/App.jsx`
@@ -226,3 +236,5 @@ Frontend:
 - `client/src/pages/ApplicationsPage.jsx`
 - `client/src/components/ApplicationFormModal.jsx`
 - `client/src/pages/DashboardPage.jsx`
+
+`client/src/main.ts`, `client/src/counter.ts` and `client/src/style.css` are leftovers from the Vite TypeScript template. `client/index.html` loads `/src/main.jsx`, so they never run.

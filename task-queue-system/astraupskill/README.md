@@ -34,7 +34,9 @@ npm.cmd test
 npm.cmd run build
 ```
 
-The test command does not require Redis. It uses real HTTP and SQLite with controlled queue responses, plus a temporary file database reopened by a separate process. To run the full application, start a disposable Redis service using your normal development setup, then run `npm.cmd run dev`. The root script starts API, worker, and browser processes. Defaults are API port 4100, browser port 5175, and Redis port 6379.
+Non-Windows shells (macOS, Linux, WSL) use the same commands without the `.cmd` suffix.
+
+The test command does not require Redis. It uses real HTTP and SQLite with controlled queue responses, plus a temporary file database reopened by a separate process. To run the full application, start a disposable Redis (next section), then run `npm.cmd run dev`. The root script starts API, worker, and browser processes. Defaults are API port 4100, browser port 5175, and Redis port 6379.
 
 API and worker must point to the same SQLite file. The default path is `server/data/queue-system.db`. If you override `TASK_QUEUE_DB_PATH`, use the same absolute file path in both processes. A separate `:memory:` connection in each process would create two unrelated databases; memory mode is intended for isolated tests, not a multi-process demo.
 
@@ -48,14 +50,6 @@ npm run redis:down
 ```
 
 **No Docker on Windows?** Two realistic alternatives: Redis under WSL2 (`wsl sudo apt install redis-server && wsl redis-server --port 6379`), or [Memurai](https://www.memurai.com/) (a native Windows Redis-compatible server; the free Developer edition is enough). Either way the API and worker connect to `127.0.0.1:6379` by default.
-Non-Windows shells (macOS, Linux, WSL): the same commands without the `.cmd` suffix:
-
-```bash
-npm ci
-npm run install:all
-npm test
-npm run build
-```
 
 ## What the delivery changes
 

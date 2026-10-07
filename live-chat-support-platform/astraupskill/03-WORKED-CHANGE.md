@@ -4,7 +4,7 @@ The original project had no runnable test command. The first implementation step
 
 ## The repaired read-through, as it now stands
 
-This is the handler described in the section above, `server/src/socket.js:128`. Both reads and every receipt write are inside the one `db.transaction`, and the tie-break is `created_at` plus `rowid` rather than `<=` on the timestamp alone.
+This is the `mark_read` handler's core (`server/src/socket.js:134-145`; the handler starts at line 129), described in the next section and in "Define the read-through boundary" below. Both reads and every receipt write are inside the one `db.transaction`, and the tie-break is `created_at` plus `rowid` rather than `<=` on the timestamp alone.
 
 ```js
       const marked = db.transaction(() => {
@@ -24,6 +24,8 @@ This is the handler described in the section above, `server/src/socket.js:128`. 
 ## A seventh defect, found while writing this course
 
 The delivered `mark_read` handler read the target row and the range of earlier messages *outside* the transaction and only wrapped the receipt inserts. Between the range read and the inserts another connection could commit a message that belonged in the range (same room, earlier or equal timestamp), and the loop would never mark it; the acknowledgement would still say "read up to here". The fix pass moves the two reads and the writes into one `db.transaction` (`server/src/socket.js`, the `marked` block), so the range and the receipts are computed against the same committed state, and a fourteenth test pins the boundary: a message committed after the read-through with an earlier timestamp is not marked by that read-through, and is marked by the next one. better-sqlite3 transactions are synchronous, so in one process the interleaving cannot happen; the boundary matters the moment a second process (a worker, a migration) writes to the same file. A course that finds a bug in its own fix is telling you the truth about how bugs work.
+
+Two limits on that claim, both visible in the source. First, the fourteenth test (`test/socket.test.cjs:196`) inserts the late message *after* the `read_update` arrives, so it would also pass against the pre-fix handler: in one synchronous process nothing can interleave. It documents the contract that the range is recomputed on each call; it cannot reproduce the race. Second, `db.transaction(...)` in better-sqlite3 opens a deferred `BEGIN`, so with a second process the read runs before the write lock is taken. In WAL mode a competing commit in that window makes the first receipt write fail (SQLite reports `SQLITE_BUSY_SNAPSHOT`) instead of under-marking; `onValidated` catches it and rejects with "Unable to complete chat operation" (`server/src/socket.js:82-84`). Calling `.immediate()` on the transaction would take the write lock before the reads.
 
 ## Repair the ownership model
 

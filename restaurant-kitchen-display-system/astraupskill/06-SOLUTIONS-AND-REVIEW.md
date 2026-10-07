@@ -4,7 +4,7 @@ Use this chapter to examine your reasoning after an attempt. The examples descri
 
 ## The multi-item case, as the suite states it
 
-The shipped regression matches the sketch above: affected orders are compared as a set, the already-ready item keeps its status, notifications are counted per event type, and a new order for the unavailable item is refused. From `server/test/kds.test.cjs:92-107`:
+Exercise 1 extends this shipped regression, which uses separate single-burger and burger-plus-fries orders rather than one order with two burgers. Affected orders are compared as a set, the already-ready item keeps its status, notifications are counted per event type, and a new order for the unavailable item is refused. From `server/test/kds.test.cjs:92-107`:
 
 ```js
 test('global menu 86 commits all active orders and preserves ready items', async () => {
@@ -60,6 +60,10 @@ An accessible dialog should distinguish Cancel from an empty reason, preserve en
 Write an outbox row in the same transaction as the kitchen mutation. A dispatcher reads undelivered rows, attempts delivery, and records progress. A crash can cause duplicate attempts, so consumers need stable event IDs and duplicate handling. An emitted socket event alone is not durable evidence of receipt by every screen.
 
 Authorization needs a trusted identity and a relationship between that identity and each restaurant or station. Apply the same ownership rule to HTTP reads, writes, and socket subscriptions. A hidden frontend button or an allowed CORS origin does not establish that relationship.
+
+## Compare-and-set priority
+
+Inside the transaction, run the conditional `UPDATE` and read `info.changes` from better-sqlite3's `run()` result. When it is 0, select the row by ID alone: no row means 404, a row with a different `updated_at` means 409. Return a result object from the callback before `recordEvent` on the 0 path, so no audit row is written and the outer handler (not the generic 500 error handler) chooses the status code. Return the current row with the 409 so the client can show what changed instead of retrying blindly.
 
 ## Review readiness
 

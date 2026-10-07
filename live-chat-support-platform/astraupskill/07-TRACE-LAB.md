@@ -12,7 +12,7 @@ npm.cmd test -- --test-name-pattern="successful message"
 npm.cmd test -- --test-name-pattern="timestamp"
 ```
 
-Open [socket.test.cjs](../test/socket.test.cjs). The test imports the server's Socket.IO package and the client's Socket.IO package through their own package locations. It starts a local HTTP server on port zero, attaches the actual socket handlers, and connects actual clients over websocket transport. The database connection is asserted to be `:memory:` before test cleanup runs.
+Open [socket.test.cjs](../test/socket.test.cjs). The test imports the server's Socket.IO package and the client's Socket.IO package through their own package locations. It starts a local HTTP server on port zero, attaches the actual socket handlers, and connects actual clients over websocket transport. The database connection is asserted to be `:memory:` in the `before` hook, ahead of any test (`test/socket.test.cjs:52`).
 
 In the two-tab case, both connections join as the same demo user. Predict the visible count after each action: first join gives one, second join remains one, first disconnect remains one, last disconnect gives zero. The test waits for the server-side disconnect before checking, because closing a client connection and processing that closure remotely are separate events.
 

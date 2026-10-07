@@ -52,10 +52,11 @@ VITE_SOCKET_URL=http://localhost:4200
 
 ## Socket Events
 - Client -> Server: `join_room`, `send_message`, `typing`, `mark_read`, `watch_as_agent`
-- Server -> Client: `joined_room`, `new_message`, `typing_update`, `read_update`, `room_presence`, `conversation_updated`
+- Server -> Client: `joined_room`, `new_message`, `typing_update`, `read_update`, `room_presence`, `conversation_updated`, plus `server_error` when a rejected event carried no acknowledgement callback
+
 ## Repeatable checks and demo boundaries
 
-After installing both packages, run `npm test` at the root for real Socket.IO/SQLite integration tests, then `npm run build`. Tests select `CHAT_DB_PATH=:memory:` before importing the database and never open the normal `server/data/chat.db`.
+After installing both packages, run `npm test` at the root for the 14 real Socket.IO/SQLite integration tests in `test/socket.test.cjs`, then `npm run build`. Tests select `CHAT_DB_PATH=:memory:` before importing the database and never open the normal `server/data/chat.db`.
 
 Presence tracks every socket reference under a unique user. Repeated joins do not emit duplicate presence changes. Send, typing and read events require the connection's established demo identity and joined room. Message, room timestamp and sender receipt writes commit together before broadcast. Tied timestamps use a local ordering tie-breaker for read-through behavior.
 
